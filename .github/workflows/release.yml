@@ -1,0 +1,262 @@
+name: Release
+
+# Builds SERLP for Windows (and Mac, once the Apple signing secrets are set)
+# and publishes the installers as a release of this repository:
+#   https://github.com/livelycura/serlp-desktop/releases/latest
+# serlp.com/download/windows (and /mac, /mac-intel) point at the newest one,
+# and installed apps check it for updates every few hours.
+#
+# The app window shows the live web app (app.serlp.com, or staging for the
+# preview channel), so web releases reach desktop users without this workflow.
+# Run it only when the app itself changes.
+
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: production opens app.serlp.com; preview opens staging.app.serlp.com
+        required: true
+        default: production
+        type: choice
+        options:
+          - production
+          - preview
+      version:
+        description: Version, e.g. 1.2.0 (preview 1.2.0-preview.1). Leave empty for the next one.
+        required: false
+        default: ""
+        type: string
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: "22"
+
+jobs:
+  prepare:
+    name: Pick version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      builder_config: ${{ steps.version.outputs.builder_config }}
+      mac: ${{ steps.mac.outputs.mac }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      # Empty version: one more than the newest SERLP release (patch), or
+      # package.json's version for the very first one.
+      - name: Pick version and build settings
+        id: version
+        run: |
+          version="$INPUT_VERSION"
+          if [ -z "$version" ]; then
+            latest="$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases --limit 1 --json tagName --jq '.[0].tagName // empty')"
+            if [ -z "$latest" ]; then
+              version="$(node -p 'require("./package.json").version')"
+            else
+              IFS=. read -r major minor patch <<< "${latest#v}"
+              version="$major.$minor.$((patch + 1))"
+            fi
+            if [ "$CHANNEL" = "preview" ]; then
+              version="$version-preview.$GITHUB_RUN_NUMBER"
+            fi
+          fi
+
+          # The Preview app finds its updates by the "preview" in the version,
+          # and the SERLP app ignores any version with a "-" part.
+          if [ "$CHANNEL" = "preview" ]; then
+            pattern='^[0-9]+\.[0-9]+\.[0-9]+-preview\.[0-9]+$'
+            builder_config="electron-builder.preview.yml"
+          else
+            pattern='^[0-9]+\.[0-9]+\.[0-9]+$'
+            builder_config="electron-builder.yml"
+          fi
+          if ! echo "$version" | grep -Eq "$pattern"; then
+            echo "::error::'$version' is not a $CHANNEL version (production: 1.2.0, preview: 1.2.0-preview.1)"
+            exit 1
+          fi
+
+          if gh release view "v$version" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::Release v$version already exists"
+            exit 1
+          fi
+
+          echo "Version: $version ($CHANNEL)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "builder_config=$builder_config" >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHANNEL: ${{ inputs.channel }}
+          INPUT_VERSION: ${{ inputs.version }}
+
+      # Mac installers must be signed and notarized, so they're built only
+      # once all five Apple secrets are set (see README).
+      - name: Check Apple signing secrets
+        id: mac
+        run: |
+          missing=""
+          for name in MACOS_CSC_LINK MACOS_CSC_KEY_PASSWORD APPLE_API_KEY_P8 APPLE_API_KEY_ID APPLE_API_ISSUER; do
+            if [ -z "${!name}" ]; then
+              missing="$missing $name"
+            fi
+          done
+
+          if [ "$missing" = " MACOS_CSC_LINK MACOS_CSC_KEY_PASSWORD APPLE_API_KEY_P8 APPLE_API_KEY_ID APPLE_API_ISSUER" ]; then
+            echo "::notice::Windows only: the Apple signing secrets aren't set yet (see README)"
+            echo "mac=false" >> "$GITHUB_OUTPUT"
+          elif [ -n "$missing" ]; then
+            echo "::error::Missing repository secrets:$missing (see README)"
+            exit 1
+          else
+            echo "mac=true" >> "$GITHUB_OUTPUT"
+          fi
+        env:
+          MACOS_CSC_LINK: ${{ secrets.MACOS_CSC_LINK }}
+          MACOS_CSC_KEY_PASSWORD: ${{ secrets.MACOS_CSC_KEY_PASSWORD }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+
+  build-windows:
+    name: Build Windows installer
+    needs: prepare
+    runs-on: windows-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: yarn
+
+      - name: Install dependencies
+        run: yarn install --frozen-lockfile --network-timeout 600000
+
+      - name: Set version
+        run: npm pkg set version=${{ needs.prepare.outputs.version }}
+
+      # Not signed yet: Windows shows "Windows protected your PC" on first run.
+      - name: Build installer
+        run: yarn build && yarn electron-builder --config "${{ needs.prepare.outputs.builder_config }}" --win --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+
+      - name: Keep installer for the release
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-windows
+          if-no-files-found: error
+          retention-days: 7
+          path: |
+            release/*.exe
+            release/*.exe.blockmap
+            release/latest.yml
+
+  build-macos:
+    name: Build signed Mac installers
+    needs: prepare
+    if: ${{ needs.prepare.outputs.mac == 'true' }}
+    runs-on: macos-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: yarn
+
+      - name: Install dependencies
+        run: yarn install --frozen-lockfile --network-timeout 600000
+
+      - name: Set version
+        run: npm pkg set version=${{ needs.prepare.outputs.version }}
+
+      - name: Write App Store Connect key for notarization
+        run: printf '%s' "$APPLE_API_KEY_P8" > "$RUNNER_TEMP/AuthKey.p8"
+        env:
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+
+      # Signed with the Developer ID certificate, then notarized by Apple.
+      - name: Build, sign and notarize
+        run: yarn build && yarn electron-builder --config "${{ needs.prepare.outputs.builder_config }}" --mac --publish never
+        env:
+          CSC_LINK: ${{ secrets.MACOS_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.MACOS_CSC_KEY_PASSWORD }}
+          APPLE_API_KEY: ${{ runner.temp }}/AuthKey.p8
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+
+      - name: Keep installers for the release
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-macos
+          if-no-files-found: error
+          retention-days: 7
+          path: |
+            release/*.dmg
+            release/*.dmg.blockmap
+            release/*.zip
+            release/*.zip.blockmap
+            release/latest-mac.yml
+
+  publish:
+    name: Publish the release
+    needs: [prepare, build-windows, build-macos]
+    # Windows must build; Mac must build too unless its secrets aren't set yet.
+    if: ${{ !cancelled() && needs.prepare.result == 'success' && needs.build-windows.result == 'success' && (needs.build-macos.result == 'success' || needs.build-macos.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.prepare.outputs.version }}
+      CHANNEL: ${{ inputs.channel }}
+    steps:
+      - name: Download installers
+        uses: actions/download-artifact@v4
+        with:
+          pattern: desktop-*
+          path: release
+          merge-multiple: true
+
+      # gh uploads every file before the release goes public, so installed
+      # apps never see a release without its update files.
+      - name: Create the release
+        run: |
+          if [ "$CHANNEL" = "preview" ]; then
+            title="SERLP Preview $VERSION"
+            notes="Preview build: opens https://staging.app.serlp.com."
+            flags=(--prerelease)
+          else
+            title="SERLP $VERSION"
+            notes="Download SERLP for Windows at https://serlp.com/download."
+            flags=(--latest)
+          fi
+
+          gh release create "v$VERSION" release/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "$title" \
+            --notes "$notes" \
+            "${flags[@]}"
+
+      - name: Show download links
+        run: |
+          {
+            echo "### SERLP $VERSION ($CHANNEL)"
+            echo
+            for file in release/*.exe release/*.dmg; do
+              [ -e "$file" ] || continue
+              echo "- https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION/$(basename "$file")"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"

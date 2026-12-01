@@ -1,0 +1,48 @@
+appId: com.livelycura.serlp.desktop
+productName: SERLP
+# The legal owner, as on the website footer and the store listings.
+copyright: Copyright © LivelyCura Ltd
+asar: true
+directories:
+  output: release
+  buildResources: build
+# scripts/build.cjs bundles the app into dist/, and the window shows the live
+# web app, so no node_modules ship.
+files:
+  - dist/**/*
+  - package.json
+  - "!node_modules{,/**/*}"
+npmRebuild: false
+# No version in the names: https://github.com/livelycura/serlp-desktop/releases/latest/download/<name>
+# always gives the newest installer (serlp.com/download/windows points there).
+artifactName: SERLP-${os}-${arch}.${ext}
+# Installed apps look for updates in this repository's GitHub releases. The
+# release workflow creates the release; electron-builder itself never publishes.
+publish:
+  - provider: github
+    owner: livelycura
+    repo: serlp-desktop
+    releaseType: release
+mac:
+  category: public.app-category.business
+  icon: build/icon-mac.png
+  target:
+    - target: dmg
+      arch:
+        - x64
+        - arm64
+    - target: zip
+      arch:
+        - x64
+        - arm64
+win:
+  icon: build/icon.png
+  target:
+    - target: nsis
+      arch:
+        - x64
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  deleteAppDataOnUninstall: false

@@ -1,0 +1,284 @@
+html.serlp-desktop-app {
+  --serlp-desktop-chrome-height: 18px;
+  /* The main layout leaves exactly this much room above its panels
+     (DESKTOP_CHROME_HEIGHT in src/layouts/main/constants/layout.ts). */
+  --serlp-desktop-dragbar-height: var(--serlp-desktop-chrome-height);
+  --serlp-desktop-canvas: var(--mantine-color-body);
+  --serlp-desktop-chrome: var(--app-shell-muted, var(--mantine-color-body));
+  --serlp-desktop-surface: var(
+    --app-shell-surface,
+    var(--mantine-color-default)
+  );
+  --serlp-desktop-surface-muted: var(
+    --app-control-bg,
+    var(--mantine-color-default-hover)
+  );
+  --serlp-desktop-surface-sunken: var(
+    --app-control-hover,
+    var(--mantine-color-default-hover)
+  );
+  --serlp-desktop-line: var(
+    --app-control-border,
+    var(--mantine-color-default-border)
+  );
+  --serlp-desktop-line-strong: var(
+    --app-control-border-hover,
+    var(--mantine-color-default-border)
+  );
+  --serlp-desktop-line-soft: color-mix(
+    in srgb,
+    var(--serlp-desktop-line) 58%,
+    transparent
+  );
+  --serlp-desktop-highlight: color-mix(
+    in srgb,
+    var(--mantine-color-text) 6%,
+    transparent
+  );
+  --serlp-desktop-shadow-soft: var(--app-panel-shadow);
+  --serlp-desktop-shadow: var(--app-panel-shadow);
+  --serlp-desktop-shadow-overlay: var(--mantine-shadow-md);
+  --mantine-radius-md: 8px;
+  --mantine-radius-lg: 10px;
+  --mantine-shadow-xs: var(--serlp-desktop-shadow-soft);
+  --mantine-shadow-sm: var(--serlp-desktop-shadow-soft);
+  --mantine-shadow-md: var(--serlp-desktop-shadow-overlay);
+  min-width: 1024px;
+  height: 100%;
+  background: var(--serlp-desktop-canvas);
+  overscroll-behavior: none;
+  overflow: hidden;
+}
+
+html.serlp-desktop-app body,
+html.serlp-desktop-app button,
+html.serlp-desktop-app input,
+html.serlp-desktop-app textarea,
+html.serlp-desktop-app select {
+  font-family:
+    -apple-system, BlinkMacSystemFont, "Inter", "DM Sans", "Segoe UI",
+    sans-serif;
+}
+
+html.serlp-desktop-app body {
+  min-width: 1024px;
+  height: 100%;
+  background: transparent;
+  cursor: default;
+  overscroll-behavior: none;
+  overflow: hidden;
+}
+
+.serlp-desktop-dragbar {
+  position: fixed;
+  inset: 0 0 auto;
+  height: var(--serlp-desktop-dragbar-height);
+  z-index: 1200;
+  app-region: drag;
+  -webkit-app-region: drag;
+  user-select: none;
+  background: var(--serlp-desktop-chrome);
+  box-shadow: 0 1px 0 var(--serlp-desktop-highlight) inset;
+}
+
+.serlp-desktop-dragbar::after {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 1px;
+  pointer-events: none;
+  content: "";
+  background: var(--serlp-desktop-line);
+}
+
+html.serlp-desktop-app[data-desktop-platform="darwin"]
+  .serlp-desktop-dragbar::after {
+  left: 76px;
+}
+
+html.serlp-desktop-app[data-desktop-fullscreen="true"] {
+  --serlp-desktop-chrome-height: 0px;
+  --serlp-desktop-dragbar-height: 0px;
+}
+
+html.serlp-desktop-app[data-desktop-fullscreen="true"] .serlp-desktop-dragbar {
+  display: none;
+}
+
+/* Full-screen apps (POS, the orders pipeline, the call center) use Mantine's
+   AppShell, whose header sits at the top of the window: start it below the
+   drag bar. The header offset grows by the same amount, so the page content
+   and anything sized from the offset move down with it. */
+html.serlp-desktop-app {
+  --app-shell-header-offset: calc(
+    var(--app-shell-header-height, 0rem) + var(--serlp-desktop-dragbar-height)
+  );
+}
+
+html.serlp-desktop-app .mantine-AppShell-header {
+  top: var(--serlp-desktop-dragbar-height);
+}
+
+html.serlp-desktop-app[data-desktop-platform="darwin"] .serlp-desktop-dragbar {
+  background: var(--serlp-desktop-chrome);
+}
+
+html.serlp-desktop-app * {
+  scrollbar-width: thin;
+  scrollbar-color: var(--mantine-color-gray-4) transparent;
+}
+
+html.serlp-desktop-app *::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+  display: block;
+}
+
+html.serlp-desktop-app *::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+html.serlp-desktop-app *::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--mantine-color-gray-5) 64%, transparent);
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background-clip: padding-box;
+}
+
+html.serlp-desktop-app *::-webkit-scrollbar-thumb:hover {
+  background-color: color-mix(
+    in srgb,
+    var(--mantine-color-gray-6) 78%,
+    transparent
+  );
+}
+
+html.serlp-desktop-app .mantine-ScrollArea-viewport {
+  scrollbar-width: none;
+}
+
+html.serlp-desktop-app .mantine-ScrollArea-viewport::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+  display: none;
+}
+
+html.serlp-desktop-app [data-desktop-shell] {
+  background: var(--serlp-desktop-canvas);
+}
+
+html.serlp-desktop-app [data-desktop-sidebar],
+html.serlp-desktop-app [data-desktop-header] {
+  border: 0;
+  box-shadow: var(--app-panel-shadow);
+}
+
+html.serlp-desktop-app [data-desktop-sidebar] {
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+html.serlp-desktop-app [data-desktop-header] {
+  height: 58px;
+  border-radius: 10px;
+  background-color: var(--serlp-desktop-surface);
+  backdrop-filter: saturate(1.08);
+}
+
+html.serlp-desktop-app [data-desktop-main] {
+  background: transparent;
+}
+
+html.serlp-desktop-app .mantine-Paper-root,
+html.serlp-desktop-app .mantine-Card-root {
+  background-color: var(--serlp-desktop-surface);
+}
+
+html.serlp-desktop-app .mantine-Paper-root[data-with-border],
+html.serlp-desktop-app .mantine-Card-root[data-with-border],
+html.serlp-desktop-app [data-desktop-main] [data-with-border],
+html.serlp-desktop-app [data-desktop-main] .mantine-Table-table {
+  border-color: transparent;
+  box-shadow: var(--app-panel-shadow);
+}
+
+html.serlp-desktop-app .mantine-Paper-root[data-with-border]:hover,
+html.serlp-desktop-app .mantine-Card-root[data-with-border]:hover {
+  border-color: transparent;
+}
+
+html.serlp-desktop-app .mantine-Table-table {
+  background-color: var(--serlp-desktop-surface);
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+html.serlp-desktop-app .mantine-Table-thead,
+html.serlp-desktop-app .mantine-Table-th {
+  background-color: var(--serlp-desktop-surface-muted);
+}
+
+html.serlp-desktop-app .mantine-Table-th,
+html.serlp-desktop-app .mantine-Table-td,
+html.serlp-desktop-app .mantine-Divider-root {
+  border-color: var(--serlp-desktop-line-soft);
+}
+
+html.serlp-desktop-app .mantine-Input-input {
+  background-color: var(--serlp-desktop-surface);
+  border-color: var(--serlp-desktop-line);
+}
+
+html.serlp-desktop-app .mantine-Input-input:hover {
+  border-color: var(--serlp-desktop-line-strong);
+}
+
+html.serlp-desktop-app .mantine-Input-input:focus,
+html.serlp-desktop-app .mantine-Input-input:focus-within {
+  border-color: var(--serlp-desktop-line-strong);
+  box-shadow: 0 0 0 2px
+    color-mix(in srgb, var(--mantine-primary-color-filled) 16%, transparent);
+}
+
+html.serlp-desktop-app .mantine-Modal-content,
+html.serlp-desktop-app .mantine-Drawer-content,
+html.serlp-desktop-app .mantine-Popover-dropdown,
+html.serlp-desktop-app .mantine-Menu-dropdown,
+html.serlp-desktop-app .mantine-Combobox-dropdown {
+  background-color: var(--serlp-desktop-surface);
+  border: 1px solid var(--serlp-desktop-line-strong);
+  box-shadow: var(--serlp-desktop-shadow-overlay);
+}
+
+html.serlp-desktop-app .mantine-Menu-item:hover,
+html.serlp-desktop-app .mantine-Combobox-option:hover,
+html.serlp-desktop-app .mantine-Combobox-option[data-combobox-selected] {
+  background-color: var(--serlp-desktop-surface-sunken);
+}
+
+html.serlp-desktop-app .mantine-Button-root,
+html.serlp-desktop-app .mantine-ActionIcon-root,
+html.serlp-desktop-app .mantine-UnstyledButton-root,
+html.serlp-desktop-app .mantine-Modal-content,
+html.serlp-desktop-app .mantine-Drawer-content,
+html.serlp-desktop-app .mantine-Popover-dropdown,
+html.serlp-desktop-app .mantine-Menu-dropdown,
+html.serlp-desktop-app a,
+html.serlp-desktop-app input,
+html.serlp-desktop-app textarea,
+html.serlp-desktop-app select {
+  app-region: no-drag;
+  -webkit-app-region: no-drag;
+}
+
+html.serlp-desktop-app .mantine-Button-root,
+html.serlp-desktop-app .mantine-ActionIcon-root,
+html.serlp-desktop-app .mantine-UnstyledButton-root {
+  transition-duration: 120ms;
+}
+
+html.serlp-desktop-app .mantine-ActionIcon-root,
+html.serlp-desktop-app .mantine-UnstyledButton-root {
+  min-height: 36px;
+}

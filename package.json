@@ -1,0 +1,28 @@
+{
+  "name": "serlp",
+  "productName": "SERLP",
+  "version": "1.0.0",
+  "private": true,
+  "description": "SERLP for Windows and Mac",
+  "author": "LivelyCura Ltd",
+  "type": "module",
+  "main": "dist/main.js",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/livelycura/serlp-desktop.git"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "build": "tsc --noEmit && node scripts/build.cjs"
+  },
+  "devDependencies": {
+    "@types/node": "^24.3.1",
+    "electron": "^42.0.0",
+    "electron-builder": "^26.8.1",
+    "electron-updater": "^6.8.3",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.9.3"
+  }
+}

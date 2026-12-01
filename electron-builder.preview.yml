@@ -1,0 +1,17 @@
+extends: electron-builder.yml
+appId: com.livelycura.serlp.desktop.preview
+productName: SERLP Preview
+artifactName: SERLP-Preview-${os}-${arch}.${ext}
+# Read by src/config.ts: the Preview app opens staging.
+extraMetadata:
+  name: serlp-preview
+  productName: SERLP Preview
+  description: SERLP Preview for Windows and Mac
+  serlpDesktop:
+    appId: com.livelycura.serlp.desktop.preview
+    appUrl: https://staging.app.serlp.com
+# Updates come from the same GitHub releases (publish in electron-builder.yml;
+# repeating it here would add a second copy). The release workflow marks
+# Preview releases as pre-releases: the SERLP app never sees them, and the
+# Preview app (a pre-release version, e.g. 1.0.1-preview.3) takes the newest
+# one with "preview" in its version.
