@@ -15,7 +15,10 @@ type SendUpdateStatus = (
   details?: Record<string, unknown>
 ) => void;
 
-export const configureAutoUpdater = (sendUpdateStatus: SendUpdateStatus) => {
+export const configureAutoUpdater = (
+  sendUpdateStatus: SendUpdateStatus,
+  onUpdateDownloaded: () => void
+) => {
   const autoUpdater = getAutoUpdater();
 
   autoUpdater.autoDownload = true;
@@ -44,6 +47,7 @@ export const configureAutoUpdater = (sendUpdateStatus: SendUpdateStatus) => {
 
   autoUpdater.on("update-downloaded", info => {
     sendUpdateStatus("downloaded", { version: info.version });
+    onUpdateDownloaded();
   });
 
   autoUpdater.on("error", error => {
@@ -71,4 +75,13 @@ export const checkForUpdates = async (
 
 export const restartToUpdate = () => {
   getAutoUpdater().quitAndInstall(false, true);
+};
+
+/**
+ * Installs the downloaded update and opens SERLP again, with no installer
+ * window on Windows. For a SERLP running in the background, which otherwise
+ * never quits and so never installs its updates.
+ */
+export const installUpdateInBackground = () => {
+  getAutoUpdater().quitAndInstall(true, true);
 };

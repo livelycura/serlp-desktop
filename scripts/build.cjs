@@ -9,6 +9,9 @@ const rootPath = path.resolve(__dirname, "..");
 const sourcePath = path.join(rootPath, "src");
 const outputPath = path.join(rootPath, "dist");
 const assetNames = ["desktop.css", "offline.html"];
+// Tray icons: tray.png (one file per display scale) on Windows, trayTemplate.png
+// (+ @2x) in the Mac menu bar.
+const assetFolderNames = ["tray"];
 
 // Electron 42 runs Node 24.
 const nodeTarget = "node24";
@@ -51,6 +54,14 @@ const build = async () => {
     fs.copyFileSync(
       path.join(sourcePath, assetName),
       path.join(outputPath, assetName)
+    );
+  }
+
+  for (const folderName of assetFolderNames) {
+    fs.cpSync(
+      path.join(sourcePath, folderName),
+      path.join(outputPath, folderName),
+      { recursive: true }
     );
   }
 };

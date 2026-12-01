@@ -32,11 +32,22 @@ export interface DesktopStartScreen {
 /** Choices saved on this computer (desktop-settings.json in the app's folder). */
 export interface DesktopUserSettings {
   startScreenId: string;
+  /** Open at Login was turned on for the first run (later the person's choice stands). */
+  openAtLoginDefaultApplied: boolean;
+  /** The "still running" notice was shown the first time the window was closed. */
+  stillRunningNoticeShown: boolean;
+  /**
+   * When SERLP last restarted itself to install an update while its windows
+   * were closed (ms since 1970): a start soon after stays in the background.
+   */
+  backgroundRestartAt: number | null;
 }
 
 export interface DesktopSettingsMenuArgs {
   /** Called after a setting changes, so the menus can show it. */
   onChange: () => void;
+  /** Quit, after asking: a quit SERLP can't tell anyone about new orders. */
+  onQuit: () => void;
 }
 
 export interface RegisterDesktopIpcHandlersArgs {

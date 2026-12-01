@@ -8,6 +8,10 @@ import {
 const MAX_ACTIVE_NOTIFICATIONS = 100;
 const activeNotifications = new Map<string, Notification>();
 
+const needsAttention = (payload: DesktopNotificationPayload) => {
+  return payload.alertStyle === "ATTENTION";
+};
+
 const isAlertStyle = (value: unknown) => {
   return value === "ATTENTION" || value === "STANDARD";
 };
@@ -86,6 +90,9 @@ export const showDesktopNotification = (args: ShowDesktopNotificationArgs) => {
     body: args.payload.body,
     id: args.payload.id,
     silent: true,
+    // Windows: a new order stays on screen until someone opens or dismisses
+    // it, instead of sliding away into the notification centre.
+    timeoutType: needsAttention(args.payload) ? "never" : "default",
     title: args.payload.title,
   });
   activeNotifications.set(args.payload.id, notification);

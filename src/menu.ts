@@ -23,17 +23,15 @@ const buildSettingsMenuItems = (
   const startScreenItems = desktopStartScreenGroups.flatMap(
     (group, groupIndex): MenuItemConstructorOptions[] => [
       ...(groupIndex > 0 ? [{ type: "separator" as const }] : []),
-      ...group.map(
-        (screen): MenuItemConstructorOptions => ({
-          label: screen.label,
-          type: "radio",
-          checked: screen.id === startScreenId,
-          click: () => {
-            saveDesktopUserSettings({ startScreenId: screen.id });
-            args.onChange();
-          },
-        })
-      ),
+      ...group.map((screen): MenuItemConstructorOptions => ({
+        label: screen.label,
+        type: "radio",
+        checked: screen.id === startScreenId,
+        click: () => {
+          saveDesktopUserSettings({ startScreenId: screen.id });
+          args.onChange();
+        },
+      })),
     ]
   );
 
@@ -60,9 +58,21 @@ const buildSettingsMenuItems = (
   ];
 };
 
+/** Quit asks first (see confirmQuit); closing the window keeps SERLP running. */
+const buildQuitMenuItem = (
+  args: DesktopSettingsMenuArgs
+): MenuItemConstructorOptions => {
+  return {
+    label: `Quit ${app.name}`,
+    accelerator: isMac ? "Command+Q" : undefined,
+    click: args.onQuit,
+  };
+};
+
 /** The menu bar: SERLP (Mac) or File (Windows) holds the settings. */
 export const buildApplicationMenu = (args: DesktopSettingsMenuArgs) => {
   const settingsItems = buildSettingsMenuItems(args);
+  const quitItem = buildQuitMenuItem(args);
 
   const template: MenuItemConstructorOptions[] = isMac
     ? [
@@ -79,7 +89,7 @@ export const buildApplicationMenu = (args: DesktopSettingsMenuArgs) => {
             { role: "hideOthers" },
             { role: "unhide" },
             { type: "separator" },
-            { role: "quit" },
+            quitItem,
           ],
         },
         { role: "fileMenu" },
@@ -90,7 +100,7 @@ export const buildApplicationMenu = (args: DesktopSettingsMenuArgs) => {
     : [
         {
           label: "File",
-          submenu: [...settingsItems, { type: "separator" }, { role: "quit" }],
+          submenu: [...settingsItems, { type: "separator" }, quitItem],
         },
         { role: "editMenu" },
         { role: "viewMenu" },
@@ -102,13 +112,13 @@ export const buildApplicationMenu = (args: DesktopSettingsMenuArgs) => {
 
 /** The tray icon's menu. */
 export const buildTrayMenu = (
-  args: DesktopSettingsMenuArgs & { onShow: () => void; onQuit: () => void }
+  args: DesktopSettingsMenuArgs & { onShow: () => void }
 ) => {
   return Menu.buildFromTemplate([
-    { label: `Show ${app.name}`, click: args.onShow },
+    { label: `Open ${app.name}`, click: args.onShow },
     { type: "separator" },
     ...buildSettingsMenuItems(args),
     { type: "separator" },
-    { label: "Quit", click: args.onQuit },
+    buildQuitMenuItem(args),
   ]);
 };

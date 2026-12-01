@@ -7,7 +7,9 @@ import {
   nativeImage,
   Tray,
 } from "electron";
+import { confirmQuit, showStillRunningNotice } from "./background.js";
 import {
+  desktopBackgroundUpdateDelayMs,
   desktopIpcChannels,
   desktopPaths,
   desktopUpdateCheckIntervalMs,
@@ -28,10 +30,16 @@ import {
   showDesktopNotification,
 } from "./notifications.js";
 import { restrictDesktopPermissions } from "./permissions.js";
+import {
+  applyOpenAtLoginDefault,
+  markBackgroundRestart,
+  takeBackgroundRestart,
+} from "./settings.js";
 import { getStartScreenPath } from "./startScreen.js";
 import {
   checkForUpdates,
   configureAutoUpdater,
+  installUpdateInBackground,
   restartToUpdate,
   type DesktopUpdateStatus,
 } from "./updater.js";
@@ -42,6 +50,8 @@ let updateCheckTimer: ReturnType<typeof setInterval> | null = null;
 let isQuitting = false;
 // The main window was closed (hidden to the tray), not just minimized.
 let isMainWindowClosed = false;
+let isUpdateDownloaded = false;
+let backgroundUpdateTimer: ReturnType<typeof setTimeout> | null = null;
 
 // Chromium's code for a navigation that was cancelled, e.g. an external link
 // the window handed to the browser. It is not a failed load.
@@ -55,11 +65,6 @@ const appUrl = isDevelopment
   : desktopSettings.appUrl;
 const appOrigin = getUrlOrigin(appUrl) ?? "";
 const appName = app.getName();
-const trayIconSvg = `
-  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
-    <path fill="#000" d="M12 2a7 7 0 0 0-7 7v4.6l-1.7 2.6A1.15 1.15 0 0 0 4.25 18h15.5a1.15 1.15 0 0 0 .96-1.8L19 13.6V9a7 7 0 0 0-7-7Zm0 20a3 3 0 0 0 2.83-2H9.17A3 3 0 0 0 12 22Z"/>
-  </svg>
-`;
 
 const sendUpdateStatus = (
   status: DesktopUpdateStatus,
@@ -104,19 +109,75 @@ const reopenMainWindow = () => {
   restoreDesktopWindow(mainWindow);
 };
 
-const quitApp = () => {
+// Quit from the menu, Cmd+Q or the tray, after asking. The OS shutting down
+// and updates quit without asking.
+const quitApp = async () => {
+  if (!(await confirmQuit(mainWindow))) {
+    return;
+  }
+
   isQuitting = true;
   app.quit();
 };
 
+/**
+ * Every SERLP window is closed: nobody is in the middle of something. The main
+ * window only hides when closed; the others (POS, the orders pipeline) are gone
+ * once closed. Minimized or covered windows are still open (a Mac reports
+ * those as not visible, so visibility can't tell).
+ */
+const areAllWindowsClosed = () => {
+  return (
+    isMainWindowClosed &&
+    BrowserWindow.getAllWindows().every(window => {
+      return window === mainWindow || window.isDestroyed();
+    })
+  );
+};
+
+const cancelBackgroundUpdate = () => {
+  if (backgroundUpdateTimer) {
+    clearTimeout(backgroundUpdateTimer);
+    backgroundUpdateTimer = null;
+  }
+};
+
+/**
+ * SERLP running in the background never quits, so it would never install its
+ * updates. Once an update has downloaded and every window has been closed for
+ * a minute, it restarts into the update and stays in the background.
+ */
+const scheduleBackgroundUpdate = () => {
+  if (!isUpdateDownloaded || backgroundUpdateTimer || !areAllWindowsClosed()) {
+    return;
+  }
+
+  backgroundUpdateTimer = setTimeout(() => {
+    backgroundUpdateTimer = null;
+
+    if (!areAllWindowsClosed()) {
+      return;
+    }
+
+    markBackgroundRestart();
+    isQuitting = true;
+    installUpdateInBackground();
+  }, desktopBackgroundUpdateDelayMs);
+};
+
 // The menu bar and the tray menu, rebuilt after a setting changes so they show it.
 const refreshMenus = () => {
-  Menu.setApplicationMenu(buildApplicationMenu({ onChange: refreshMenus }));
+  Menu.setApplicationMenu(
+    buildApplicationMenu({
+      onChange: refreshMenus,
+      onQuit: () => void quitApp(),
+    })
+  );
   tray?.setContextMenu(
     buildTrayMenu({
       onChange: refreshMenus,
       onShow: reopenMainWindow,
-      onQuit: quitApp,
+      onQuit: () => void quitApp(),
     })
   );
 };
@@ -126,21 +187,18 @@ const createTray = () => {
     return;
   }
 
-  const dataUrl = `data:image/svg+xml;base64,${Buffer.from(
-    trayIconSvg
-  ).toString("base64")}`;
-  const icon = nativeImage.createFromDataURL(dataUrl).resize({
-    height: 18,
-    width: 18,
-  });
-
-  if (process.platform === "darwin") {
-    icon.setTemplateImage(true);
-  }
-
-  tray = new Tray(icon);
+  tray = new Tray(nativeImage.createFromPath(desktopPaths.trayIcon));
   tray.setToolTip(appName);
   refreshMenus();
+
+  // Windows: a click opens SERLP and a right-click shows the menu. Mac: a
+  // click shows the menu, as menu bar icons do.
+  if (process.platform === "win32") {
+    tray.on("click", () => {
+      reopenMainWindow();
+    });
+  }
+
   tray.on("double-click", () => {
     reopenMainWindow();
   });
@@ -171,9 +229,12 @@ const appWindowOptions: BrowserWindowConstructorOptions = {
  * a new tab (POS, the orders pipeline). They stay on the SERLP site, get the
  * desktop styles, and show the offline page when the site can't be reached.
  */
-const setUpAppWindow = (window: BrowserWindow) => {
+const setUpAppWindow = (window: BrowserWindow, showWhenReady = true) => {
   window.once("ready-to-show", () => {
-    window.show();
+    if (showWhenReady) {
+      window.show();
+    }
+
     sendFullscreenStatus(window);
   });
 
@@ -244,20 +305,31 @@ const openAppWindow = (url: string, opener: BrowserWindow) => {
   });
 
   setUpAppWindow(appWindow);
+  // The last open SERLP window closing may let a waiting update install
+  // (checked once Electron has let go of this window).
+  appWindow.on("closed", () => {
+    setImmediate(scheduleBackgroundUpdate);
+  });
   appWindow.loadURL(url).catch(() => {
     // did-fail-load has already shown the offline page.
   });
 };
 
-const createMainWindow = async () => {
+/**
+ * The main window. In the background (back from an update restart) it loads
+ * but stays hidden, as if it had been closed.
+ */
+const createMainWindow = async (inBackground = false) => {
   mainWindow = new BrowserWindow(appWindowOptions);
-  setUpAppWindow(mainWindow);
+  setUpAppWindow(mainWindow, !inBackground);
+  isMainWindowClosed = inBackground;
 
   mainWindow.on("closed", () => {
     mainWindow = null;
   });
 
-  // Closing the main window keeps SERLP running in the tray.
+  // Closing the main window keeps SERLP running in the tray, so new orders
+  // still pop up. Only Quit stops it.
   mainWindow.on("close", event => {
     if (isQuitting) {
       return;
@@ -266,14 +338,23 @@ const createMainWindow = async () => {
     event.preventDefault();
     mainWindow?.hide();
     isMainWindowClosed = true;
+    showStillRunningNotice(reopenMainWindow);
+    scheduleBackgroundUpdate();
+  });
+
+  // Windows is signing out or shutting down: let the window close, or Windows
+  // would report SERLP as stopping the shutdown.
+  mainWindow.on("query-session-end", () => {
+    isQuitting = true;
   });
 
   // Shown some other way (a notification click opens its own page): not closed any more.
   mainWindow.on("show", () => {
     isMainWindowClosed = false;
+    cancelBackgroundUpdate();
   });
 
-  if (isDevelopment) {
+  if (isDevelopment && !inBackground) {
     mainWindow.webContents.openDevTools({ mode: "detach" });
   }
 
@@ -309,10 +390,14 @@ if (!gotSingleInstanceLock) {
         });
       },
     });
-    configureAutoUpdater(sendUpdateStatus);
+    configureAutoUpdater(sendUpdateStatus, () => {
+      isUpdateDownloaded = true;
+      scheduleBackgroundUpdate();
+    });
+    applyOpenAtLoginDefault();
     refreshMenus();
-    await createMainWindow();
     createTray();
+    await createMainWindow(takeBackgroundRestart());
     await checkForUpdates(isDevelopment, sendUpdateStatus);
 
     updateCheckTimer = setInterval(() => {
@@ -333,6 +418,7 @@ if (!gotSingleInstanceLock) {
 app.on("before-quit", () => {
   isQuitting = true;
   closeDesktopNotifications();
+  cancelBackgroundUpdate();
 
   if (updateCheckTimer) {
     clearInterval(updateCheckTimer);

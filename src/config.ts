@@ -126,4 +126,16 @@ export const desktopPaths = {
   preload: path.join(electronDirectoryPath, "preload.cjs"),
   desktopStyles: path.join(electronDirectoryPath, "desktop.css"),
   offlinePage: path.join(electronDirectoryPath, "offline.html"),
+  // Windows: the coloured SERLP icon, readable on light and dark taskbars
+  // (tray@1.25x.png and the others serve scaled displays).
+  // Mac: a black template image (the name says so) that macOS tints for the
+  // menu bar; trayTemplate@2x.png is picked up for Retina screens.
+  trayIcon: path.join(
+    electronDirectoryPath,
+    "tray",
+    process.platform === "win32" ? "tray.png" : "trayTemplate.png"
+  ),
 };
+
+/** Wait after the window is closed before an update restarts SERLP. */
+export const desktopBackgroundUpdateDelayMs = 60 * 1000;
