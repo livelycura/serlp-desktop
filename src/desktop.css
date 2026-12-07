@@ -4,7 +4,6 @@ html.serlp-desktop-app {
      (DESKTOP_CHROME_HEIGHT in src/layouts/main/constants/layout.ts). */
   --serlp-desktop-dragbar-height: var(--serlp-desktop-chrome-height);
   --serlp-desktop-canvas: var(--mantine-color-body);
-  --serlp-desktop-chrome: var(--app-shell-muted, var(--mantine-color-body));
   --serlp-desktop-surface: var(
     --app-shell-surface,
     var(--mantine-color-default)
@@ -28,11 +27,6 @@ html.serlp-desktop-app {
   --serlp-desktop-line-soft: color-mix(
     in srgb,
     var(--serlp-desktop-line) 58%,
-    transparent
-  );
-  --serlp-desktop-highlight: color-mix(
-    in srgb,
-    var(--mantine-color-text) 6%,
     transparent
   );
   --serlp-desktop-shadow-soft: var(--app-panel-shadow);
@@ -77,26 +71,12 @@ html.serlp-desktop-app body {
   app-region: drag;
   -webkit-app-region: drag;
   user-select: none;
-  background: var(--serlp-desktop-chrome);
-  box-shadow: 0 1px 0 var(--serlp-desktop-highlight) inset;
+  /* See-through, no line: the page shows behind the window buttons. */
+  background: transparent;
 }
 
-.serlp-desktop-dragbar::after {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  height: 1px;
-  pointer-events: none;
-  content: "";
-  background: var(--serlp-desktop-line);
-}
-
-html.serlp-desktop-app[data-desktop-platform="darwin"]
-  .serlp-desktop-dragbar::after {
-  left: 76px;
-}
-
+/* Only the Mac shows the drag bar (see preload.cts). */
+html.serlp-desktop-app:not([data-desktop-platform="darwin"]),
 html.serlp-desktop-app[data-desktop-fullscreen="true"] {
   --serlp-desktop-chrome-height: 0px;
   --serlp-desktop-dragbar-height: 0px;
@@ -107,9 +87,10 @@ html.serlp-desktop-app[data-desktop-fullscreen="true"] .serlp-desktop-dragbar {
 }
 
 /* Full-screen apps (POS, the orders pipeline, the call center) use Mantine's
-   AppShell, whose header sits at the top of the window: start it below the
-   drag bar. The header offset grows by the same amount, so the page content
-   and anything sized from the offset move down with it. */
+   AppShell, whose header sits at the top of the window: it reaches up behind
+   the drag bar, so the window buttons sit on the header, and its contents
+   start below the bar. The header offset grows by the same amount, so the
+   page content and anything sized from the offset move down with it. */
 html.serlp-desktop-app {
   --app-shell-header-offset: calc(
     var(--app-shell-header-height, 0rem) + var(--serlp-desktop-dragbar-height)
@@ -117,11 +98,8 @@ html.serlp-desktop-app {
 }
 
 html.serlp-desktop-app .mantine-AppShell-header {
-  top: var(--serlp-desktop-dragbar-height);
-}
-
-html.serlp-desktop-app[data-desktop-platform="darwin"] .serlp-desktop-dragbar {
-  background: var(--serlp-desktop-chrome);
+  height: var(--app-shell-header-offset);
+  padding-top: var(--serlp-desktop-dragbar-height);
 }
 
 html.serlp-desktop-app * {

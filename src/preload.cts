@@ -40,7 +40,12 @@ const installDesktopShellMarkers = () => {
   document.documentElement.dataset.desktopPlatform = process.platform;
   document.documentElement.dataset.desktopFullscreen ||= "false";
 
-  if (document.querySelector(".serlp-desktop-dragbar")) {
+  // Only the Mac needs a drag bar: its window has no title bar, and the bar
+  // holds the window buttons. Windows keeps its own title bar.
+  if (
+    process.platform !== "darwin" ||
+    document.querySelector(".serlp-desktop-dragbar")
+  ) {
     return;
   }
 
@@ -49,6 +54,15 @@ const installDesktopShellMarkers = () => {
   dragBar.setAttribute("aria-hidden", "true");
   document.body.prepend(dragBar);
 };
+
+// Every page follows full screen, not only pages that ask to be told
+// (POS and the orders pipeline never ask, and kept the drag bar).
+ipcRenderer.on(
+  fullscreenChannel,
+  (_event: Electron.IpcRendererEvent, fullscreen: boolean) => {
+    setDesktopFullscreenState(fullscreen);
+  }
+);
 
 if (document.body) {
   installDesktopShellMarkers();
@@ -82,7 +96,6 @@ contextBridge.exposeInMainWorld("serlpDesktop", {
       _event: Electron.IpcRendererEvent,
       fullscreen: boolean
     ) => {
-      setDesktopFullscreenState(fullscreen);
       listener(fullscreen);
     };
 
