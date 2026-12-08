@@ -63,6 +63,18 @@ html.serlp-desktop-app body {
   overflow: hidden;
 }
 
+/* The main layout scrolls inside its own panels, so the window stays still.
+   Full-screen apps on Mantine's AppShell (POS, the orders pipeline, the call
+   center) scroll the window itself: let them. */
+html.serlp-desktop-app:has(.mantine-AppShell-root) {
+  overflow-y: auto;
+}
+
+html.serlp-desktop-app:has(.mantine-AppShell-root) body {
+  height: auto;
+  overflow: visible;
+}
+
 .serlp-desktop-dragbar {
   position: fixed;
   inset: 0 0 auto;
@@ -201,6 +213,21 @@ html.serlp-desktop-app .mantine-Table-th,
 html.serlp-desktop-app .mantine-Table-td,
 html.serlp-desktop-app .mantine-Divider-root {
   border-color: var(--serlp-desktop-line-soft);
+}
+
+/* With border-collapse: separate a row draws no border, so the line between
+   rows goes on the row's cells (none under the last row, as in Mantine). */
+html.serlp-desktop-app
+  .mantine-Table-tr[data-with-row-border]
+  > :is(.mantine-Table-td, .mantine-Table-th) {
+  border-bottom: 1px solid var(--table-border-color);
+}
+
+html.serlp-desktop-app
+  .mantine-Table-tbody
+  > .mantine-Table-tr[data-with-row-border]:last-of-type
+  > .mantine-Table-td {
+  border-bottom: none;
 }
 
 html.serlp-desktop-app .mantine-Input-input {
