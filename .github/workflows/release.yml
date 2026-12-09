@@ -1,7 +1,7 @@
 name: Release
 
-# Builds SERLP for Windows (and Mac, once the Apple signing secrets are set)
-# and publishes the installers as a release of this repository:
+# Builds SERLP for Windows and Mac and publishes the installers as a release
+# of this repository:
 #   https://github.com/livelycura/serlp-desktop/releases/latest
 # serlp.com/download/windows (and /mac, /mac-intel) point at the newest one,
 # and installed apps check it for updates every few hours.
@@ -95,8 +95,10 @@ jobs:
           CHANNEL: ${{ inputs.channel }}
           INPUT_VERSION: ${{ inputs.version }}
 
-      # Mac installers must be signed and notarized, so they're built only
-      # once all five Apple secrets are set (see README).
+      # With all five Apple secrets the Mac app is signed with the Developer
+      # ID certificate and notarized; with none it is signed ad hoc (macOS
+      # asks once, in Privacy & Security, before it opens; it can't update
+      # itself and announces new versions instead). See README.
       - name: Check Apple signing secrets
         id: mac
         run: |
@@ -108,7 +110,7 @@ jobs:
           done
 
           if [ "$missing" = " MACOS_CSC_LINK MACOS_CSC_KEY_PASSWORD APPLE_API_KEY_P8 APPLE_API_KEY_ID APPLE_API_ISSUER" ]; then
-            echo "::notice::Windows only: the Apple signing secrets aren't set yet (see README)"
+            echo "::notice::Mac app signed ad hoc: the Apple signing secrets aren't set (see README)"
             echo "mac=false" >> "$GITHUB_OUTPUT"
           elif [ -n "$missing" ]; then
             echo "::error::Missing repository secrets:$missing (see README)"
@@ -161,9 +163,8 @@ jobs:
             release/latest.yml
 
   build-macos:
-    name: Build signed Mac installers
+    name: Build Mac installers
     needs: prepare
-    if: ${{ needs.prepare.outputs.mac == 'true' }}
     runs-on: macos-latest
     steps:
       - name: Checkout code
@@ -182,12 +183,14 @@ jobs:
         run: npm pkg set version=${{ needs.prepare.outputs.version }}
 
       - name: Write App Store Connect key for notarization
+        if: ${{ needs.prepare.outputs.mac == 'true' }}
         run: printf '%s' "$APPLE_API_KEY_P8" > "$RUNNER_TEMP/AuthKey.p8"
         env:
           APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
 
       # Signed with the Developer ID certificate, then notarized by Apple.
       - name: Build, sign and notarize
+        if: ${{ needs.prepare.outputs.mac == 'true' }}
         run: yarn build && yarn electron-builder --config "${{ needs.prepare.outputs.builder_config }}" --mac --publish never
         env:
           CSC_LINK: ${{ secrets.MACOS_CSC_LINK }}
@@ -195,6 +198,16 @@ jobs:
           APPLE_API_KEY: ${{ runner.temp }}/AuthKey.p8
           APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+
+      # No Apple certificate: an ad-hoc signature, without which macOS calls
+      # a downloaded app damaged and won't open it at all. Hardened runtime
+      # is off because it would refuse Electron's own (differently signed)
+      # frameworks under an ad-hoc signature.
+      - name: Build, signed ad hoc
+        if: ${{ needs.prepare.outputs.mac != 'true' }}
+        run: yarn build && yarn electron-builder --config "${{ needs.prepare.outputs.builder_config }}" --mac --publish never -c.mac.identity=- -c.mac.hardenedRuntime=false
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
 
       - name: Keep installers for the release
         uses: actions/upload-artifact@v4
@@ -212,8 +225,8 @@ jobs:
   publish:
     name: Publish the release
     needs: [prepare, build-windows, build-macos]
-    # Windows must build; Mac must build too unless its secrets aren't set yet.
-    if: ${{ !cancelled() && needs.prepare.result == 'success' && needs.build-windows.result == 'success' && (needs.build-macos.result == 'success' || needs.build-macos.result == 'skipped') }}
+    # Every release holds every platform, or serlp.com's download links break.
+    if: ${{ !cancelled() && needs.prepare.result == 'success' && needs.build-windows.result == 'success' && needs.build-macos.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -239,7 +252,7 @@ jobs:
             flags=(--prerelease)
           else
             title="SERLP $VERSION"
-            notes="Download SERLP for Windows at https://serlp.com/download."
+            notes="Download SERLP for Windows and Mac at https://serlp.com/download."
             flags=(--latest)
           fi
 

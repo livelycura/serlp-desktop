@@ -45,7 +45,9 @@ Run the **Release** workflow (Actions → Release → Run workflow) when the app
 
 Windows installers are not signed yet, so Windows shows "Windows protected your PC" the first time (More info, then Run anyway).
 
-Mac installers must be signed and notarized, or macOS refuses to open them. The workflow builds them once these repository secrets are set; until then it publishes Windows only.
+Mac installers are signed ad hoc for now (no Apple certificate). The first time, macOS says it can't check SERLP for malicious software: click Done, then open System Settings, Privacy & Security, and click Open Anyway next to SERLP. A Mac copy can't update itself this way; it shows a notification when a new version is out, and a click downloads the installer.
+
+Once these repository secrets are set, the workflow signs the Mac app with the Developer ID certificate and has Apple notarize it instead: it then opens without a warning and updates itself.
 
 | Secret                   | Purpose                                                                  |
 | ------------------------ | ------------------------------------------------------------------------ |

@@ -390,7 +390,7 @@ if (!gotSingleInstanceLock) {
         });
       },
     });
-    configureAutoUpdater(sendUpdateStatus, () => {
+    await configureAutoUpdater(sendUpdateStatus, () => {
       isUpdateDownloaded = true;
       scheduleBackgroundUpdate();
     });

@@ -24,6 +24,10 @@ export const desktopIpcChannels = {
 
 export const desktopUpdateCheckIntervalMs = 4 * 60 * 60 * 1000;
 
+/** Where the installers of each release are downloaded from. */
+export const desktopReleaseDownloadUrl =
+  "https://github.com/livelycura/serlp-desktop/releases/download";
+
 /** Permissions the SERLP web app may ask for; anything else is refused. */
 export const desktopAllowedPermissions = new Set<string>([
   "clipboard-read",
