@@ -22,7 +22,6 @@ import {
   getUrlOrigin,
   isAllowedAppNavigation,
   openExternalUrl,
-  toAppPageUrl,
 } from "./navigation.js";
 import {
   closeDesktopNotifications,
@@ -90,7 +89,7 @@ const showOfflinePage = (window: BrowserWindow, retryUrl: string) => {
 
 // The screen chosen under Start Screen (Home by default).
 const getStartUrl = () => {
-  return toAppPageUrl(new URL(getStartScreenPath(), appUrl).toString());
+  return new URL(getStartScreenPath(), appUrl).toString();
 };
 
 /**
@@ -250,7 +249,7 @@ const setUpAppWindow = (window: BrowserWindow, showWhenReady = true) => {
   // address opens in the browser.
   window.webContents.setWindowOpenHandler(({ url }) => {
     if (isAllowedAppNavigation(url, appOrigin)) {
-      openAppWindow(toAppPageUrl(url), window);
+      openAppWindow(url, window);
     } else {
       void openExternalUrl(url);
     }
